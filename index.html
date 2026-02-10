@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The UK Company Universe — Alliance Manchester Business School</title>
+  <meta name="description" content="Interactive teaching tool exploring the rarity of publicly listed companies among 5.69 million UK businesses." />
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Open Sans', 'Segoe UI', sans-serif; background: linear-gradient(180deg, #f7f4fb 0%, #ede6f5 100%); color: #2a1a3e; min-height: 100vh; }
+    button { cursor: pointer; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #f0e8f6; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: #c4b0d4; border-radius: 3px; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // --- DATA (exact from BPE 2025 Table 1) ---
+    const FUNNEL_DATA = [
+      { label: "All UK Private-Sector Businesses", count: 5690265, detail: "Dept. for Business & Trade, Business Population Estimates 2025 (Oct 2025)", color: "#7B2DB5" },
+      { label: "Employers (1+ employees)", count: 1417730, detail: "The remaining 4,272,535 are non-employers (sole traders, single-director companies)", color: "#6D28A0" },
+      { label: "Medium-Sized (50\u2013249 employees)", count: 38435, detail: "Just 0.68% of all businesses \u2014 yet they employ ~3.7 million people", color: "#5E2290" },
+      { label: "Large (250+ employees)", count: 8335, detail: "Only 8,335 businesses in the UK have 250 or more employees", color: "#8B3EC7" },
+      { label: "Public Limited Companies (PLCs)", count: 5400, detail: "Legally structured to offer shares to the public (Companies House, 2025)", color: "#9B4FD7" },
+      { label: "UK-Headquartered Listed Firms", count: 984, detail: "Listed on stock exchanges worldwide (Damodaran, 2026)", color: "#FFCC33" },
+      { label: "FTSE 100", count: 100, detail: "The UK\u2019s 100 largest listed companies by market capitalisation", color: "#FFD966" },
+    ];
+
+    const GLOBAL_CONTEXT = [
+      { flag: "\ud83c\uddec\ud83c\udde7", label: "United Kingdom", firms: "984", pct: "2.7%", mcap: "$4.03T" },
+      { flag: "\ud83c\uddfa\ud83c\uddf8", label: "United States", firms: "5,994", pct: "46.8%", mcap: "$69.8T" },
+      { flag: "\ud83c\udde8\ud83c\uddf3", label: "China", firms: "7,775", pct: "13.8%", mcap: "$20.6T" },
+    ];
+
+    const SECTOR_DATA = {
+      "Financials": {
+        weight: "23.1%", emoji: "\ud83c\udfe6",
+        companies: [
+          { name: "HSBC Holdings", ticker: "HSBA", mcap: "\u00a3218B", desc: "One of the world\u2019s largest banking groups, HQ in London, massive Asian operations" },
+          { name: "Barclays", ticker: "BARC", mcap: "\u00a371B", desc: "Major UK bank with investment banking, consumer banking, and payments" },
+          { name: "Lloyds Banking Group", ticker: "LLOY", mcap: "\u00a362B", desc: "UK\u2019s largest retail bank \u2014 serves 1 in 4 UK mortgages" },
+          { name: "NatWest Group", ticker: "NWG", mcap: "\u00a356B", desc: "Formerly RBS, government-rescued in 2008, now returned to profitability" },
+          { name: "London Stock Exchange Group", ticker: "LSEG", mcap: "\u00a348B", desc: "Runs the LSE itself, plus data & analytics \u2014 a platform business" },
+          { name: "Standard Chartered", ticker: "STAN", mcap: "\u00a345B", desc: "Banking across Asia, Africa & Middle East \u2014 almost no UK retail" },
+        ]
+      },
+      "Healthcare": {
+        weight: "12.8%", emoji: "\ud83d\udc8a",
+        companies: [
+          { name: "AstraZeneca", ticker: "AZN", mcap: "\u00a3226B", desc: "Listed since 1999 (Astra\u2013Zeneca merger) \u2014 oncology, rare diseases, COVID vaccine legacy" },
+          { name: "GSK", ticker: "GSK", mcap: "\u00a379B", desc: "Pharma + vaccines \u2014 recently spun off consumer health as Haleon" },
+          { name: "Haleon", ticker: "HLN", mcap: "\u00a331B", desc: "World\u2019s largest standalone consumer health company \u2014 Sensodyne, Panadol" },
+          { name: "Smith & Nephew", ticker: "SN.", mcap: "\u00a310B", desc: "Medical devices \u2014 orthopaedics, sports medicine, wound care" },
+        ]
+      },
+      "Energy": {
+        weight: "12.4%", emoji: "\u26fd",
+        companies: [
+          { name: "Shell", ticker: "SHEL", mcap: "\u00a3168B", desc: "One of the global oil & gas supermajors \u2014 transitioning to renewables (slowly)" },
+          { name: "BP", ticker: "BP.", mcap: "\u00a372B", desc: "Another supermajor \u2014 Deepwater Horizon still shapes its strategy" },
+          { name: "SSE", ticker: "SSE", mcap: "\u00a320B", desc: "Renewable energy leader \u2014 offshore wind farms in the North Sea" },
+        ]
+      },
+      "Consumer Staples": {
+        weight: "17.8%", emoji: "\ud83d\uded2",
+        companies: [
+          { name: "Unilever", ticker: "ULVR", mcap: "\u00a3112B", desc: "Dove, Magnum, Ben & Jerry\u2019s \u2014 reaches 3.4 billion people daily" },
+          { name: "British American Tobacco", ticker: "BATS", mcap: "\u00a397B", desc: "Ethical dilemma case study \u2014 pivoting to \u2018reduced-risk\u2019 products" },
+          { name: "Diageo", ticker: "DGE", mcap: "\u00a353B", desc: "Johnnie Walker, Guinness, Smirnoff \u2014 premium spirits portfolio" },
+          { name: "Reckitt Benckiser", ticker: "RKT", mcap: "\u00a343B", desc: "Dettol, Nurofen, Durex \u2014 health & hygiene brands" },
+          { name: "Tesco", ticker: "TSCO", mcap: "\u00a326B", desc: "UK\u2019s largest supermarket \u2014 came back from a major accounting scandal" },
+        ]
+      },
+      "Industrials": {
+        weight: "14.2%", emoji: "\ud83c\udfed",
+        companies: [
+          { name: "Rolls-Royce Holdings", ticker: "RR.", mcap: "\u00a3106B", desc: "Jet engines, not cars! The stock rose ~500% in 2023\u201324 on a turnaround" },
+          { name: "BAE Systems", ticker: "BA.", mcap: "\u00a355B", desc: "Defence & aerospace \u2014 Europe\u2019s largest defence contractor" },
+          { name: "RELX", ticker: "REL", mcap: "\u00a358B", desc: "Data analytics \u2014 runs LexisNexis, ScienceDirect, academic publishing" },
+          { name: "Ashtead Group", ticker: "AHT", mcap: "\u00a325B", desc: "Equipment rental \u2014 about to move its primary listing to NYSE" },
+          { name: "Experian", ticker: "EXPN", mcap: "\u00a334B", desc: "Credit data & analytics \u2014 knows more about you than you think" },
+        ]
+      },
+      "Basic Materials": {
+        weight: "7.6%", emoji: "\u26cf\ufe0f",
+        companies: [
+          { name: "Rio Tinto", ticker: "RIO", mcap: "\u00a3104B", desc: "Anglo-Australian mining giant \u2014 iron ore, aluminium, copper" },
+          { name: "Glencore", ticker: "GLEN", mcap: "\u00a351B", desc: "Mining + commodity trading \u2014 controversial but enormous" },
+          { name: "Anglo American", ticker: "AAL", mcap: "\u00a329B", desc: "Mining group \u2014 BHP tried to acquire them in 2024" },
+        ]
+      },
+      "Technology": {
+        weight: "1.6%", emoji: "\ud83d\udcbb",
+        companies: [
+          { name: "Sage Group", ticker: "SGE", mcap: "\u00a314B", desc: "Cloud accounting software \u2014 not glamorous, but very profitable" },
+          { name: "Darktrace", ticker: "DARK", mcap: "\u00a35B", desc: "AI cybersecurity \u2014 Cambridge-founded, acquired by Thoma Bravo" },
+        ]
+      },
+      "Utilities": {
+        weight: "3.8%", emoji: "\ud83d\udca1",
+        companies: [
+          { name: "National Grid", ticker: "NG.", mcap: "\u00a361B", desc: "Owns the electricity & gas transmission networks \u2014 a natural monopoly" },
+          { name: "Severn Trent", ticker: "SVT", mcap: "\u00a38B", desc: "Water utility \u2014 regulated, predictable, but politically charged" },
+        ]
+      },
+    };
+
+    const COMPANY_TYPES = [
+      { type: "Barber shop in Croydon", icon: "\u2702\ufe0f" },
+      { type: "Plumber in Leeds", icon: "\ud83d\udd27" },
+      { type: "Dog walking business in Bath", icon: "\ud83d\udc15" },
+      { type: "Fish & chip shop in Whitby", icon: "\ud83d\udc1f" },
+      { type: "Web design freelancer in Brighton", icon: "\ud83c\udf10" },
+      { type: "Estate agent in Milton Keynes", icon: "\ud83c\udfe0" },
+      { type: "Yoga studio in Bristol", icon: "\ud83e\uddd8" },
+      { type: "Accountancy firm in Reading", icon: "\ud83d\udcca" },
+      { type: "Nail salon in Birmingham", icon: "\ud83d\udc85" },
+      { type: "Coffee shop in Shoreditch", icon: "\u2615" },
+      { type: "Taxi company in Manchester", icon: "\ud83d\ude95" },
+      { type: "Landscape gardener in Surrey", icon: "\ud83c\udf3f" },
+      { type: "Tattoo parlour in Camden", icon: "\ud83c\udfa8" },
+      { type: "Kebab shop in Doncaster", icon: "\ud83e\udd59" },
+      { type: "IT consultant in Edinburgh", icon: "\ud83d\udcbb" },
+      { type: "Dental practice in Oxford", icon: "\ud83e\uddb7" },
+      { type: "Dry cleaner in Nottingham", icon: "\ud83d\udc54" },
+      { type: "Letting agency in Sheffield", icon: "\ud83d\udd11" },
+      { type: "Florist in York", icon: "\ud83d\udc90" },
+      { type: "Personal trainer in Liverpool", icon: "\ud83d\udcaa" },
+      { type: "Pub in the Cotswolds", icon: "\ud83c\udf7a" },
+      { type: "Bakery in Norwich", icon: "\ud83c\udf5e" },
+      { type: "Car wash in Luton", icon: "\ud83d\ude97" },
+      { type: "Cleaning company in Swindon", icon: "\ud83e\uddf9" },
+      { type: "Tutoring service in Cambridge", icon: "\ud83d\udcda" },
+      { type: "Takeaway in Bradford", icon: "\ud83e\udd61" },
+      { type: "Electrician in Cardiff", icon: "\u26a1" },
+      { type: "Recruitment agency in Canary Wharf", icon: "\ud83d\udccb" },
+      { type: "Carpet fitting in Wolverhampton", icon: "\ud83c\udfd7\ufe0f" },
+      { type: "Mobile phone repair in Leicester", icon: "\ud83d\udcf1" },
+      { type: "Craft brewery in Hackney", icon: "\ud83c\udf7b" },
+      { type: "Nursery in Chelmsford", icon: "\ud83d\udc76" },
+      { type: "Photography studio in Glasgow", icon: "\ud83d\udcf7" },
+      { type: "Cat caf\u00e9 in Nottingham", icon: "\ud83d\udc31" },
+      { type: "Vintage clothing shop in Brixton", icon: "\ud83d\udc57" },
+      { type: "Scaffolding firm in Essex", icon: "\ud83c\udfd7\ufe0f" },
+      { type: "Aromatherapy clinic in Harrogate", icon: "\ud83c\udf38" },
+      { type: "Bookshop in Hay-on-Wye", icon: "\ud83d\udcd6" },
+      { type: "Chippy van in Blackpool", icon: "\ud83d\ude90" },
+      { type: "Property management in Salford", icon: "\ud83c\udfe2" },
+      { type: "Wedding planner in the Lake District", icon: "\ud83d\udc92" },
+      { type: "Driving instructor in Coventry", icon: "\ud83d\ude99" },
+      { type: "Window cleaner in Bournemouth", icon: "\ud83e\ude9f" },
+      { type: "Dog groomer in Exeter", icon: "\ud83d\udc29" },
+      { type: "Skip hire in Stoke-on-Trent", icon: "\u267b\ufe0f" },
+      { type: "Gym in Peterborough", icon: "\ud83c\udfcb\ufe0f" },
+      { type: "Solicitors in Guildford", icon: "\u2696\ufe0f" },
+      { type: "Vape shop in Wigan", icon: "\ud83d\udca8" },
+      { type: "Carpet warehouse in Slough", icon: "\ud83e\uddf6" },
+      { type: "Pie shop in Wigan", icon: "\ud83e\udd67" },
+    ];
+
+    const LISTED_COMPANIES_FOR_LUCKY = [
+      { name: "AstraZeneca", ticker: "AZN", desc: "Pharma giant \u2014 oncology & rare diseases" },
+      { name: "Shell", ticker: "SHEL", desc: "Global energy supermajor" },
+      { name: "Rolls-Royce", ticker: "RR.", desc: "Jet engine maker \u2014 not the cars!" },
+      { name: "Tesco", ticker: "TSCO", desc: "UK\u2019s largest supermarket chain" },
+      { name: "Barclays", ticker: "BARC", desc: "Major UK bank" },
+    ];
+
+    // --- STAT COMPONENT ---
+    function Stat({ label, value, highlight }) {
+      return React.createElement("div", { style: { textAlign: "center" } },
+        React.createElement("div", { style: { fontFamily: "monospace", fontSize: "26px", fontWeight: 800, color: highlight ? "#660099" : "#2a1a3e" } }, value),
+        React.createElement("div", { style: { fontSize: "12px", color: "#6a5a7e", textTransform: "uppercase", letterSpacing: "1px", fontWeight: 700 } }, label)
+      );
+    }
+
+    // --- COMPARISON STAT ---
+    function ComparisonStat({ label, value, sub }) {
+      return React.createElement("div", null,
+        React.createElement("div", { style: { fontSize: "18px", fontWeight: 800, color: "#2a1a3e", fontFamily: "monospace" } }, value),
+        React.createElement("div", { style: { fontSize: "13px", color: "#5a4a6e", marginTop: "3px", fontWeight: 500 } }, label),
+        sub && React.createElement("div", { style: { fontSize: "12px", color: "#660099", marginTop: "2px", fontWeight: 600 } }, sub)
+      );
+    }
+
+    // --- FUNNEL VIEW ---
+    function FunnelView() {
+      const [revealed, setRevealed] = useState(0);
+
+      useEffect(() => {
+        if (revealed < FUNNEL_DATA.length) {
+          const timer = setTimeout(() => setRevealed(r => r + 1), revealed === 0 ? 500 : 700);
+          return () => clearTimeout(timer);
+        }
+      }, [revealed]);
+
+      const maxCount = FUNNEL_DATA[0].count;
+
+      return React.createElement("div", null,
+        React.createElement("div", { style: { textAlign: "center", marginBottom: "24px", padding: "14px 18px", background: "#fff", borderRadius: "12px", border: "1px solid #d4c4e0", boxShadow: "0 1px 4px rgba(102,0,153,0.06)" } },
+          React.createElement("p", { style: { fontSize: "15px", color: "#4a3a5e", margin: 0, lineHeight: 1.6 } },
+            "Watch how the numbers shrink as we filter by size, legal form, and listing status. Each bar is proportional to the total number of businesses."
+          )
+        ),
+        React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "14px" } },
+          FUNNEL_DATA.map((item, i) => {
+            const isVisible = i < revealed;
+            const ratio = item.count / maxCount;
+            const barWidth = Math.max(ratio * 100, 2.2);
+            const isSmall = ratio < 0.01;
+            const isHighlight = i >= 5;
+
+            return React.createElement("div", { key: i, style: { opacity: isVisible ? 1 : 0, transform: isVisible ? "translateY(0)" : "translateY(20px)", transition: "all 0.6s cubic-bezier(0.16, 1, 0.3, 1)" } },
+              React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "5px", gap: "12px" } },
+                React.createElement("span", { style: { fontSize: "15px", fontWeight: 700, color: isHighlight ? "#660099" : "#2a1a3e" } }, item.label),
+                React.createElement("span", { style: { fontFamily: "monospace", fontSize: "16px", fontWeight: 800, color: isHighlight ? "#660099" : "#2a1a3e", whiteSpace: "nowrap" } }, item.count.toLocaleString())
+              ),
+              React.createElement("div", { style: { width: "100%", height: "38px", background: "#e8ddf0", borderRadius: "6px", overflow: "visible", position: "relative", border: "1px solid #d0c0de" } },
+                React.createElement("div", { style: { width: isVisible ? barWidth + "%" : "0%", height: "100%", background: isHighlight ? "linear-gradient(90deg, #FFCC33, #FFD966)" : "linear-gradient(90deg, " + item.color + ", " + item.color + "cc)", borderRadius: "5px", transition: "width 1s cubic-bezier(0.16, 1, 0.3, 1)", transitionDelay: "0.2s", minWidth: isSmall ? "22px" : undefined, position: "relative", boxShadow: isHighlight ? "0 2px 10px rgba(255,204,51,0.5)" : "0 2px 8px rgba(102,0,153,0.25)" } },
+                  isSmall && isVisible && React.createElement("div", { style: { position: "absolute", left: "30px", top: "50%", transform: "translateY(-50%)", fontSize: "12px", color: "#660099", fontFamily: "monospace", whiteSpace: "nowrap", fontWeight: 700 } },
+                    "\u2190 " + (ratio * 100).toFixed(ratio < 0.001 ? 3 : 2) + "% of all businesses"
+                  )
+                )
+              ),
+              React.createElement("div", { style: { fontSize: "12px", color: "#7a6a90", marginTop: "4px", fontStyle: "italic" } }, item.detail)
+            );
+          })
+        ),
+        revealed >= FUNNEL_DATA.length && React.createElement("div", { style: { marginTop: "28px", padding: "22px", background: "#fff", border: "2px solid #FFCC33", borderRadius: "12px", textAlign: "center", animation: "fadeIn 0.8s ease-out", boxShadow: "0 2px 12px rgba(255,204,51,0.15)" } },
+          React.createElement("div", { style: { fontSize: "28px", marginBottom: "6px" } }, "\ud83d\udd2c"),
+          React.createElement("p", { style: { fontSize: "17px", color: "#2a1a3e", margin: 0, lineHeight: 1.6, fontWeight: 700 } },
+            "Only ", React.createElement("strong", { style: { color: "#660099" } }, "1 in every ~5,787"), " UK businesses is a publicly listed firm."
+          ),
+          React.createElement("p", { style: { fontSize: "14px", color: "#4a3a5e", margin: "10px 0 0", lineHeight: 1.6 } },
+            "The United Kingdom has 984 listed firms with a combined market capitalisation of ",
+            React.createElement("strong", null, "$4.03 trillion"), " \u2014 about ", React.createElement("strong", null, "2.7%"), " of global equity markets. The companies you study in strategy courses are an extraordinarily select subset."
+          ),
+          React.createElement("div", { style: { marginTop: "18px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", textAlign: "center" } },
+            GLOBAL_CONTEXT.map(c =>
+              React.createElement("div", { key: c.label, style: { padding: "12px 8px", background: c.label === "United Kingdom" ? "rgba(102,0,153,0.06)" : "rgba(102,0,153,0.03)", borderRadius: "10px", border: c.label === "United Kingdom" ? "2px solid #660099" : "1px solid #e0d4ec" } },
+                React.createElement("div", { style: { fontSize: "22px" } }, c.flag),
+                React.createElement("div", { style: { fontSize: "14px", fontWeight: 700, color: "#2a1a3e", marginTop: "2px" } }, c.label),
+                React.createElement("div", { style: { fontSize: "16px", fontFamily: "monospace", color: "#660099", fontWeight: 800, marginTop: "4px" } }, c.firms + " firms"),
+                React.createElement("div", { style: { fontSize: "14px", fontFamily: "monospace", color: "#2a1a3e", fontWeight: 600 } }, c.mcap),
+                React.createElement("div", { style: { fontSize: "12px", color: "#5a4a6e", fontWeight: 600, marginTop: "2px" } }, c.pct + " of global market cap")
+              )
+            )
+          ),
+          React.createElement("p", { style: { fontSize: "11px", color: "#7a6a90", margin: "14px 0 0", fontStyle: "italic" } },
+            "Global totals: 48,156 listed firms, $149.1 trillion market cap (Damodaran, Jan 2026). UK market cap grew +25.5% (+$818B) in 2025."
+          ),
+          React.createElement("button", { onClick: () => setRevealed(0), style: { marginTop: "14px", background: "#660099", border: "none", color: "#fff", padding: "8px 22px", borderRadius: "6px", cursor: "pointer", fontFamily: "inherit", fontSize: "13px", fontWeight: 600 } }, "\u21bb Replay animation")
+        )
+      );
+    }
+
+    // --- LUCKY DIP ---
+    function LuckyDip() {
+      const [attempts, setAttempts] = useState(0);
+      const [results, setResults] = useState([]);
+      const [isSpinning, setIsSpinning] = useState(false);
+      const [foundPublic, setFoundPublic] = useState(false);
+      const [rapidFire, setRapidFire] = useState(false);
+      const resultsRef = useRef(null);
+      const rapidRef = useRef(null);
+
+      const probability = 984 / 5690265;
+      const expectedAttempts = Math.round(1 / probability);
+
+      const spin = useCallback(() => {
+        if (isSpinning) return;
+        setIsSpinning(true);
+        setTimeout(() => {
+          const isPublic = Math.random() < probability;
+          setAttempts(a => a + 1);
+          let result;
+          if (isPublic) {
+            const co = LISTED_COMPANIES_FOR_LUCKY[Math.floor(Math.random() * LISTED_COMPANIES_FOR_LUCKY.length)];
+            result = { isPublic: true, name: co.name, ticker: co.ticker, desc: co.desc, icon: "\ud83c\udfdb\ufe0f" };
+            setFoundPublic(true);
+          } else {
+            const co = COMPANY_TYPES[Math.floor(Math.random() * COMPANY_TYPES.length)];
+            result = { isPublic: false, name: co.type, icon: co.icon };
+          }
+          setResults(prev => [result, ...prev].slice(0, 50));
+          setIsSpinning(false);
+          if (resultsRef.current) resultsRef.current.scrollTop = 0;
+        }, 400);
+      }, [attempts, isSpinning, probability]);
+
+      useEffect(() => {
+        if (rapidFire) {
+          rapidRef.current = setInterval(() => {
+            const isPublic = Math.random() < probability;
+            setAttempts(a => a + 1);
+            let result;
+            if (isPublic) {
+              const co = LISTED_COMPANIES_FOR_LUCKY[Math.floor(Math.random() * LISTED_COMPANIES_FOR_LUCKY.length)];
+              result = { isPublic: true, name: co.name, ticker: co.ticker, desc: co.desc, icon: "\ud83c\udfdb\ufe0f" };
+              setFoundPublic(true);
+              setRapidFire(false);
+            } else {
+              const co = COMPANY_TYPES[Math.floor(Math.random() * COMPANY_TYPES.length)];
+              result = { isPublic: false, name: co.type, icon: co.icon };
+            }
+            setResults(prev => [result, ...prev].slice(0, 100));
+          }, 80);
+        } else {
+          clearInterval(rapidRef.current);
+        }
+        return () => clearInterval(rapidRef.current);
+      }, [rapidFire, probability]);
+
+      const reset = () => { setAttempts(0); setResults([]); setFoundPublic(false); setRapidFire(false); };
+
+      return React.createElement("div", null,
+        React.createElement("div", { style: { textAlign: "center", marginBottom: "20px", padding: "14px 18px", background: "#fff", borderRadius: "12px", border: "1px solid #d4c4e0", boxShadow: "0 1px 4px rgba(102,0,153,0.06)" } },
+          React.createElement("p", { style: { fontSize: "15px", color: "#4a3a5e", margin: 0, lineHeight: 1.6 } },
+            "Pick a UK business at random. What do you get? Statistically, you\u2019d need about ",
+            React.createElement("strong", { style: { color: "#660099" } }, expectedAttempts.toLocaleString() + " tries"),
+            " to find a listed company. Good luck!"
+          )
+        ),
+        React.createElement("div", { style: { display: "flex", justifyContent: "center", gap: "32px", marginBottom: "18px", flexWrap: "wrap" } },
+          React.createElement(Stat, { label: "Samples", value: attempts.toLocaleString() }),
+          React.createElement(Stat, { label: "Private", value: results.filter(r => !r.isPublic).length.toLocaleString() }),
+          React.createElement(Stat, { label: "Listed", value: results.filter(r => r.isPublic).length.toLocaleString(), highlight: true })
+        ),
+        React.createElement("div", { style: { display: "flex", justifyContent: "center", gap: "8px", marginBottom: "18px", flexWrap: "wrap" } },
+          React.createElement("button", { onClick: spin, disabled: isSpinning || rapidFire, style: { background: isSpinning ? "#8B3EC7" : "#660099", border: "none", color: "#fff", padding: "14px 32px", borderRadius: "10px", fontFamily: "inherit", fontSize: "16px", fontWeight: 700, transition: "all 0.2s", boxShadow: "0 3px 12px rgba(102,0,153,0.3)", transform: isSpinning ? "scale(0.97)" : "scale(1)" } },
+            isSpinning ? "Sampling..." : "\ud83c\udfb2  Pick a Random Business"
+          ),
+          React.createElement("button", { onMouseDown: () => setRapidFire(true), onMouseUp: () => setRapidFire(false), onMouseLeave: () => setRapidFire(false), onTouchStart: () => setRapidFire(true), onTouchEnd: () => setRapidFire(false), style: { background: rapidFire ? "#FFCC33" : "#fff", border: "2px solid " + (rapidFire ? "#FFCC33" : "#d4c4e0"), color: rapidFire ? "#2a1a3e" : "#660099", padding: "14px 20px", borderRadius: "10px", fontFamily: "inherit", fontSize: "14px", fontWeight: 600, transition: "all 0.2s" } },
+            "\u26a1 Hold for Rapid Fire"
+          ),
+          attempts > 0 && React.createElement("button", { onClick: reset, style: { background: "#fff", border: "2px solid #d4c4e0", color: "#7a6a90", padding: "14px 16px", borderRadius: "10px", fontFamily: "inherit", fontSize: "13px", fontWeight: 600 } }, "Reset")
+        ),
+        React.createElement("div", { ref: resultsRef, style: { maxHeight: "380px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "4px", scrollBehavior: "smooth" } },
+          results.length === 0 && React.createElement("div", { style: { textAlign: "center", padding: "48px 20px", color: "#b0a0c0", fontSize: "15px" } }, "Press the button to start sampling..."),
+          results.map((r, i) =>
+            React.createElement("div", { key: attempts + "-" + i, style: { display: "flex", alignItems: "center", gap: "10px", padding: "9px 14px", borderRadius: "8px", background: r.isPublic ? "#fff8e0" : "#fff", border: r.isPublic ? "2px solid #FFCC33" : "1px solid #e0d4ec", animation: i === 0 ? "slideIn 0.3s ease-out" : undefined, boxShadow: r.isPublic ? "0 2px 8px rgba(255,204,51,0.3)" : "none" } },
+              React.createElement("span", { style: { fontSize: "20px", flexShrink: 0 } }, r.icon),
+              React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+                React.createElement("div", { style: { fontSize: "14px", fontWeight: r.isPublic ? 700 : 400, color: r.isPublic ? "#660099" : "#4a3a5e", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } },
+                  r.isPublic ? "\ud83c\udf89 " : "", r.name, r.isPublic ? " (" + r.ticker + ")" : ""
+                ),
+                r.isPublic && React.createElement("div", { style: { fontSize: "12px", color: "#5a4a6e" } }, r.desc)
+              ),
+              React.createElement("div", { style: { fontSize: "11px", fontFamily: "monospace", color: r.isPublic ? "#660099" : "#b0a0c0", flexShrink: 0, padding: "3px 8px", background: r.isPublic ? "rgba(102,0,153,0.08)" : "rgba(0,0,0,0.02)", borderRadius: "4px", fontWeight: 700 } },
+                r.isPublic ? "LISTED \u2605" : "Private"
+              )
+            )
+          )
+        ),
+        attempts >= 20 && !foundPublic && React.createElement("div", { style: { marginTop: "16px", padding: "14px 16px", background: "#fff8e0", border: "1px solid #FFCC33", borderRadius: "10px", textAlign: "center" } },
+          React.createElement("p", { style: { fontSize: "14px", color: "#5a4a10", margin: 0, fontWeight: 600 } },
+            attempts + " tries and still no listed company? That\u2019s normal! You\u2019d need about " + expectedAttempts.toLocaleString() + " tries on average. Try rapid fire!"
+          )
+        ),
+        foundPublic && React.createElement("div", { style: { marginTop: "16px", padding: "14px 16px", background: "#f3ecfa", border: "2px solid #660099", borderRadius: "10px", textAlign: "center" } },
+          React.createElement("p", { style: { fontSize: "15px", color: "#660099", margin: 0, fontWeight: 700 } },
+            "\ud83c\udf89 Found a listed company after " + attempts.toLocaleString() + (attempts === 1 ? " try!" : " tries!") +
+            (attempts < 100 ? " You got incredibly lucky." : attempts < 3000 ? " That\u2019s roughly what you\u2019d expect." : " That took a while \u2014 and that\u2019s the point.")
+          )
+        )
+      );
+    }
+
+    // --- EXPLORER VIEW ---
+    function ExplorerView() {
+      const [selectedSector, setSelectedSector] = useState(null);
+      const sectors = Object.entries(SECTOR_DATA);
+
+      return React.createElement("div", null,
+        React.createElement("div", { style: { textAlign: "center", marginBottom: "20px", padding: "14px 18px", background: "#fff", borderRadius: "12px", border: "1px solid #d4c4e0", boxShadow: "0 1px 4px rgba(102,0,153,0.06)" } },
+          React.createElement("p", { style: { fontSize: "15px", color: "#4a3a5e", margin: 0, lineHeight: 1.65 } },
+            "Explore the ", React.createElement("strong", null, "FTSE 100"), " by sector \u2014 the United Kingdom\u2019s 100 largest listed companies. They represent a mere ",
+            React.createElement("strong", { style: { color: "#660099" } }, "0.0018%"), " of all UK businesses, yet they shape the economy and the strategic landscape. Note: the London Stock Exchange also lists many non-UK-headquartered firms."
+          )
+        ),
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: "8px", marginBottom: "20px" } },
+          sectors.map(([name, data]) =>
+            React.createElement("button", { key: name, onClick: () => setSelectedSector(selectedSector === name ? null : name), style: { background: selectedSector === name ? "#660099" : "#fff", border: selectedSector === name ? "2px solid #660099" : "2px solid #d4c4e0", borderRadius: "10px", padding: "14px", textAlign: "left", transition: "all 0.2s", fontFamily: "inherit", color: selectedSector === name ? "#fff" : "#2a1a3e", boxShadow: selectedSector === name ? "0 3px 12px rgba(102,0,153,0.2)" : "0 1px 3px rgba(0,0,0,0.04)" } },
+              React.createElement("div", { style: { fontSize: "26px", marginBottom: "4px" } }, data.emoji),
+              React.createElement("div", { style: { fontSize: "15px", fontWeight: 700 } }, name),
+              React.createElement("div", { style: { fontSize: "13px", opacity: 0.7, fontFamily: "monospace", fontWeight: 600 } }, data.weight + " of index")
+            )
+          )
+        ),
+        selectedSector ? React.createElement("div", { style: { animation: "fadeIn 0.3s ease-out" } },
+          React.createElement("h3", { style: { fontSize: "22px", fontWeight: 700, marginBottom: "14px", color: "#660099" } },
+            SECTOR_DATA[selectedSector].emoji + " " + selectedSector,
+            React.createElement("span", { style: { fontSize: "15px", color: "#6a5a7e", fontWeight: 500, marginLeft: "10px" } }, SECTOR_DATA[selectedSector].weight + " of FTSE 100")
+          ),
+          React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } },
+            SECTOR_DATA[selectedSector].companies.map((co, i) =>
+              React.createElement("div", { key: co.ticker, style: { padding: "18px 22px", background: "#fff", border: "1px solid #d4c4e0", borderLeft: "5px solid #660099", borderRadius: "10px", animation: "fadeIn 0.3s ease-out", animationDelay: (i * 60) + "ms", animationFillMode: "both", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" } },
+                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "8px" } },
+                  React.createElement("span", { style: { fontSize: "18px", fontWeight: 700, color: "#2a1a3e" } }, co.name),
+                  React.createElement("div", { style: { display: "flex", gap: "10px", alignItems: "baseline" } },
+                    React.createElement("span", { style: { fontSize: "13px", fontFamily: "monospace", color: "#fff", background: "#660099", padding: "3px 10px", borderRadius: "4px", fontWeight: 700 } }, co.ticker),
+                    React.createElement("span", { style: { fontSize: "15px", fontFamily: "monospace", color: "#660099", fontWeight: 700 } }, co.mcap)
+                  )
+                ),
+                React.createElement("p", { style: { fontSize: "15px", color: "#3a2a50", margin: "8px 0 0", lineHeight: 1.6 } }, co.desc)
+              )
+            )
+          ),
+          React.createElement("div", { style: { marginTop: "12px", padding: "10px 14px", background: "rgba(102,0,153,0.04)", borderRadius: "8px", border: "1px dashed #d0c0de" } },
+            React.createElement("p", { style: { fontSize: "12px", color: "#6a5a80", margin: 0, fontStyle: "italic", lineHeight: 1.5 } },
+              "\u24d8 Market capitalisations shown are approximate values based on late-2025 data and do not update in real time. Rankings shift frequently \u2014 for instance, HSBC and AstraZeneca have recently traded places as the UK\u2019s largest listed company by market cap."
+            )
+          )
+        ) : React.createElement("div", { style: { textAlign: "center", padding: "36px", color: "#8a7a9e", fontSize: "16px", background: "#fff", borderRadius: "12px", border: "1px dashed #d4c4e0" } },
+          "\ud83d\udc46 Select a sector above to explore its companies"
+        ),
+        React.createElement("div", { style: { marginTop: "24px", padding: "22px", background: "#fff", border: "2px solid #FFCC33", borderRadius: "12px", boxShadow: "0 2px 8px rgba(255,204,51,0.1)" } },
+          React.createElement("div", { style: { fontSize: "14px", color: "#660099", fontWeight: 700, marginBottom: "14px", textTransform: "uppercase", letterSpacing: "1px" } }, "Putting it in context"),
+          React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "18px" } },
+            React.createElement(ComparisonStat, { label: "UK listed firms total market cap", value: "$4.03 trillion" }),
+            React.createElement(ComparisonStat, { label: "UK GDP (2024)", value: "~\u00a32.7 trillion" }),
+            React.createElement(ComparisonStat, { label: "Top company market cap", value: "\u00a3218\u2013226B", sub: "HSBC & AstraZeneca (fluctuates)" }),
+            React.createElement(ComparisonStat, { label: "Tech in FTSE 100", value: "Only 1.6%", sub: "vs ~32% in S&P 500" }),
+            React.createElement(ComparisonStat, { label: "UK share of global listed firms", value: "984 / 48,156", sub: "2.0% of firms, 2.7% of market cap" }),
+            React.createElement(ComparisonStat, { label: "UK market cap grew in 2025", value: "+25.5%", sub: "+$818B (Damodaran, 2026)" })
+          )
+        )
+      );
+    }
+
+    // --- MAIN APP ---
+    function App() {
+      const [tab, setTab] = useState("funnel");
+
+      return React.createElement("div", { style: { position: "relative", zIndex: 1 } },
+        React.createElement("header", { style: { padding: "28px 24px 18px", textAlign: "center", background: "#660099", color: "#fff", borderBottom: "4px solid #FFCC33" } },
+          React.createElement("div", { style: { fontSize: "11px", letterSpacing: "3px", textTransform: "uppercase", color: "#FFCC33", marginBottom: "6px", fontWeight: 700 } }, "Alliance Manchester Business School"),
+          React.createElement("h1", { style: { fontSize: "clamp(22px, 5vw, 32px)", fontWeight: 700, margin: 0, lineHeight: 1.2 } }, "The UK Company Universe"),
+          React.createElement("p", { style: { fontSize: "15px", color: "rgba(255,255,255,0.9)", marginTop: "8px", maxWidth: "580px", marginLeft: "auto", marginRight: "auto", lineHeight: 1.5 } },
+            "There are ", React.createElement("span", { style: { color: "#FFCC33", fontWeight: 700 } }, "5,690,265"), " private-sector businesses in the UK. Only a tiny fraction ever become publicly listed companies."
+          )
+        ),
+        React.createElement("nav", { style: { display: "flex", justifyContent: "center", gap: "6px", padding: "16px 16px 0", flexWrap: "wrap", background: "rgba(102,0,153,0.04)" } },
+          [
+            { id: "funnel", label: "\ud83d\udcca The Funnel", sub: "See the scale" },
+            { id: "lucky", label: "\ud83c\udfb2 Lucky Dip", sub: "Sample randomly" },
+            { id: "explore", label: "\ud83d\udd0d Explorer", sub: "Browse FTSE 100" },
+          ].map(t =>
+            React.createElement("button", { key: t.id, onClick: () => setTab(t.id), style: { background: tab === t.id ? "#660099" : "#fff", border: tab === t.id ? "2px solid #660099" : "2px solid #d4c4e0", color: tab === t.id ? "#fff" : "#660099", borderRadius: "10px", padding: "10px 22px", transition: "all 0.2s", fontFamily: "inherit", fontSize: "14px", display: "flex", flexDirection: "column", alignItems: "center", minWidth: "130px", boxShadow: tab === t.id ? "0 2px 8px rgba(102,0,153,0.25)" : "0 1px 3px rgba(0,0,0,0.06)" } },
+              React.createElement("span", { style: { fontWeight: 700 } }, t.label),
+              React.createElement("span", { style: { fontSize: "10px", opacity: 0.7, marginTop: "2px" } }, t.sub)
+            )
+          )
+        ),
+        React.createElement("main", { style: { padding: "24px 16px 20px", maxWidth: "840px", margin: "0 auto" } },
+          tab === "funnel" && React.createElement(FunnelView),
+          tab === "lucky" && React.createElement(LuckyDip),
+          tab === "explore" && React.createElement(ExplorerView)
+        ),
+        React.createElement("footer", { style: { textAlign: "center", padding: "16px 20px 28px", borderTop: "1px solid #d4c4e0", maxWidth: "840px", margin: "0 auto" } },
+          React.createElement("p", { style: { fontSize: "13px", color: "#5a4a6e", margin: "0 0 6px", fontWeight: 700 } },
+            "Illustration for teaching purposes only. Created by Dr Karl Taeuscher."
+          ),
+          React.createElement("p", { style: { fontSize: "11px", color: "#8a7a9e", margin: 0, lineHeight: 1.7 } },
+            "Data sources: Dept. for Business & Trade, Business Population Estimates 2025 (published Oct 2025, data at start of 2025); Companies House, Register Activities FYE 2025; Damodaran (2026), \u201cData Update 1 for 2026: The Push and Pull of Data!\u201d; FTSE Russell. Market capitalisations are approximate, based on late-2025 data, and do not update in real time."
+          )
+        )
+      );
+    }
+
+    ReactDOM.render(React.createElement(App), document.getElementById("root"));
+  </script>
+</body>
+</html>
